@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS bronze.precos_combustiveis (
+    regiao_sigla       TEXT,
+    estado_sigla       TEXT,
+    municipio          TEXT,
+    revenda            TEXT,
+    cnpj_da_revenda    TEXT,
+    nome_da_rua        TEXT,
+    numero_rua         TEXT,
+    complemento        TEXT,
+    bairro             TEXT,
+    cep                TEXT,
+    produto            TEXT,
+    data_da_coleta     TEXT,
+    valor_de_venda     TEXT,
+    valor_de_compra    TEXT,
+    unidade_de_medida  TEXT,
+    bandeira           TEXT,
+    source_file        TEXT,
+    loaded_at          TIMESTAMP DEFAULT now()
+);
