@@ -1,5 +1,6 @@
 import os
 import hashlib
+import sys
 
 import pandas as pd
 import psycopg
@@ -52,6 +53,36 @@ def log_ingestion(conn, path, sha, n_rows):
             (os.path.basename(path), sha, n_rows),
         )
 
+def build_silver(conn, sha):
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM silver.rejected_rows WHERE file_sha256 = %s", (sha,))
+        cur.execute(
+            "INSERT INTO silver.rejected_rows "
+            "(reject_reason, source_file, file_sha256, cnpj_da_revenda, produto, "
+            "data_da_coleta, valor_de_venda) "
+            "SELECT coalesce(reject_reason, 'duplicate'), source_file, file_sha256, "
+            "cnpj_da_revenda, produto, data_da_coleta, valor_de_venda "
+            "FROM silver.v_bronze_checked "
+            "WHERE file_sha256 = %s AND (reject_reason IS NOT NULL OR dup_rank > 1)",
+            (sha,),
+        )
+        cur.execute(
+            "INSERT INTO silver.precos_combustiveis ("
+            "regiao_sigla, estado_sigla, municipio, revenda, cnpj_da_revenda, nome_da_rua, "
+            "numero_rua, complemento, bairro, cep, produto, data_da_coleta, valor_de_venda, "
+            "unidade_de_medida, bandeira, source_file) "
+            "SELECT trim(regiao_sigla), trim(estado_sigla), trim(municipio), trim(revenda), "
+            "cnpj_digits, nullif(trim(nome_da_rua), ''), nullif(trim(numero_rua), ''), "
+            "nullif(trim(complemento), ''), nullif(trim(bairro), ''), nullif(trim(cep), ''), "
+            "produto_clean, data_parsed, preco_parsed, nullif(trim(unidade_de_medida), ''), "
+            "nullif(trim(bandeira), ''), source_file "
+            "FROM silver.v_bronze_checked "
+            "WHERE file_sha256 = %s AND reject_reason IS NULL AND dup_rank = 1 "
+            "ON CONFLICT (cnpj_da_revenda, produto, data_da_coleta) DO UPDATE "
+            "SET valor_de_venda = EXCLUDED.valor_de_venda, "
+            "source_file = EXCLUDED.source_file, loaded_at = now()",
+            (sha,),
+        )
 
 def main(path):
     sha = file_sha256(path)
@@ -60,10 +91,12 @@ def main(path):
             print(f"Skipping {path}: already loaded")
             return
         df = clean_columns(read_csv(path))
+        df["file_sha256"] = sha
         load_to_bronze(df, conn)
+        build_silver(conn, sha)
         log_ingestion(conn, path, sha, len(df))
-        print(f"Loaded {len(df)} rows from {path}")
 
 
 if __name__ == "__main__":
-    main("data/raw/ultimas-4-semanas-gasolina-etanol.csv")
+    path = sys.argv[1] if len(sys.argv) > 1 else "data/raw/ultimas-4-semanas-gasolina-etanol.csv"
+    main(path)
