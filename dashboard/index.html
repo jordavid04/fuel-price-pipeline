@@ -5,30 +5,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fuel prices in Brazil | fuel-price-pipeline</title>
 <style>
-  :root { --ink:#1b1f24; --muted:#5d6670; --line:#d9dee3; --bg:#f6f7f9; --card:#fff; }
+  :root { --ink:#1b1f24; --muted:#5d6670; --line:#d9dee3; --bg:#f6f7f9; --card:#fff; --red:#cf222e; }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-         color:var(--ink); background:var(--bg); }
-  main { max-width:980px; margin:0 auto; padding:32px 20px 60px; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1020px; margin:0 auto; padding:32px 20px 60px; }
   h1 { font-size:26px; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 28px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
-          padding:20px 22px; margin-bottom:22px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .lang { display:flex; gap:6px; }
+  button { font:inherit; }
+  .lang button { font-size:13px; padding:4px 12px; border:1px solid var(--line); background:var(--card); color:var(--muted); border-radius:6px; cursor:pointer; }
+  .lang button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px 22px; margin-bottom:22px; }
   h2 { font-size:17px; margin:0 0 4px; }
   .note { color:var(--muted); font-size:13px; margin:0 0 14px; }
   svg { width:100%; height:auto; display:block; }
-  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:13px; margin-top:8px; }
-  .legend i { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .controls { display:flex; flex-wrap:wrap; gap:16px 24px; align-items:center; margin:0 0 12px; font-size:13px; color:var(--muted); }
+  .controls label { display:flex; align-items:center; gap:8px; }
+  .controls select { font:inherit; font-size:13px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  .controls input[type=range] { width:200px; accent-color:var(--ink); }
+  .controls b { color:var(--ink); font-variant-numeric:tabular-nums; min-width:3.2em; display:inline-block; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .chip { font-size:13px; padding:3px 10px; border:1px solid var(--line); border-radius:999px; background:#fff; cursor:pointer; color:var(--ink); }
+  .chip i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+  .chip[aria-pressed=false] { opacity:.4; }
+  details { font-size:13px; color:var(--muted); margin:0 0 12px; }
+  summary { cursor:pointer; color:var(--ink); }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:14px; }
+  @media (max-width:560px) { .tiles { grid-template-columns:repeat(2,1fr); } }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .tile .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .tile .l { font-size:12px; color:var(--muted); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:720px) { .two { grid-template-columns:1fr; } }
+  .box { border:1px solid var(--line); border-radius:8px; padding:10px 14px; font-size:13px; }
+  .box h3 { margin:0 0 6px; font-size:13px; }
+  .box ul { margin:0; padding-left:18px; color:var(--muted); }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
   th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
   td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
   footer { color:var(--muted); font-size:13px; }
-  .top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-  .lang { display:flex; gap:6px; }
-  .lang button { font:inherit; font-size:13px; padding:4px 12px; border:1px solid var(--line);
-                 background:var(--card); color:var(--muted); border-radius:6px; cursor:pointer; }
-  .lang button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  #tip { position:fixed; z-index:10; pointer-events:none; background:#1b1f24; color:#fff; font-size:12.5px; line-height:1.45;
+         padding:7px 10px; border-radius:6px; display:none; box-shadow:0 4px 14px rgba(0,0,0,.25); white-space:nowrap; }
+  #tip i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; }
 </style>
 </head>
 <body>
@@ -39,167 +60,298 @@
   </div>
   <p class="sub" id="sub"></p>
 
+  <section class="card" id="healthCard">
+    <h2 data-i18n="h_health"></h2>
+    <p class="note" data-i18n="n_health"></p>
+    <div class="tiles" id="tiles"></div>
+    <div class="two">
+      <div class="box"><h3 data-i18n="h_quar"></h3><ul id="quar"></ul></div>
+      <div class="box"><h3 data-i18n="h_perf"></h3><ul id="perf"></ul></div>
+    </div>
+  </section>
+
   <section class="card">
     <h2 data-i18n="h_line"></h2>
     <p class="note" data-i18n="n_line"></p>
+    <div class="controls"><label><span data-i18n="l_state"></span><select id="stateSel"></select></label></div>
     <div id="line"></div>
-    <div class="legend" id="legend"></div>
+    <div class="chips" id="legend"></div>
+    <div class="hint" data-i18n="hint_hover"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="h_ratio"></h2>
+    <p class="note" data-i18n="n_ratio"></p>
+    <details><summary data-i18n="why_sum"></summary><p data-i18n="why_txt"></p></details>
+    <div class="controls">
+      <label><span data-i18n="l_thr"></span><input type="range" id="thr" min="60" max="80" step="1" value="70"><b id="thrV"></b></label>
+    </div>
+    <div class="two">
+      <div><div class="note" data-i18n="t_avg"></div><div id="ratioAvg"></div></div>
+      <div><div class="note" id="tCount"></div><div id="ratioCount"></div></div>
+    </div>
+    <div class="hint" data-i18n="hint_click"></div>
   </section>
 
   <section class="card">
     <h2 data-i18n="h_bars"></h2>
-    <p class="note" data-i18n="n_bars"></p>
+    <div class="controls">
+      <label><span data-i18n="l_week"></span><input type="range" id="wk" min="0" max="0" step="1" value="0"><b id="wkV" style="min-width:6.5em"></b></label>
+    </div>
+    <p class="note" id="nBars"></p>
     <div id="bars"></div>
   </section>
 
   <section class="card">
     <h2 data-i18n="h_top"></h2>
-    <p class="note" data-i18n="n_top"></p>
+    <p class="note" id="nTop"></p>
     <div id="top"></div>
   </section>
 
   <footer data-i18n="footer"></footer>
 </main>
+<div id="tip"></div>
 
 <script src="data.js"></script>
 <script>
-const W = window.WEEKLY || [], R = window.RATIO || [];
-const COLORS = { "GASOLINA":"#1f6feb", "GASOLINA ADITIVADA":"#c2620a", "ETANOL":"#2da44e" };
-const NS = "http://www.w3.org/2000/svg";
-const el = (tag, attrs = {}, text) => {
-  const n = document.createElementNS(NS, tag);
-  for (const k in attrs) n.setAttribute(k, attrs[k]);
-  if (text !== undefined) n.textContent = text;
-  return n;
-};
+const W = window.WEEKLY || [], R = window.RATIO || [], H = window.HEALTH || null;
 const I18N = {
   en: {
     title: "Fuel prices in Brazil",
-    h_line: "Average price per week",
-    n_line: "Simple average of the state averages (not weighted by population or sales).",
-    h_bars: "Is ethanol worth it? Ethanol price as % of gasoline",
-    n_bars: "Latest week. Rule of thumb: ethanol pays off below 70% (red line).",
-    h_top: "Most expensive gasoline by state",
-    n_top: "Latest week. Check the number of observations: few stations means a shakier average.",
-    footer: "Source: ANP open data. Built by the fuel-price-pipeline (bronze / silver / gold).",
-    weeks: (a, b, n) => `Weeks ${a} to ${b} | ${n} states`,
-    empty: "No data loaded yet",
-    th_state: "State", th_price: "Avg price (R$/l)", th_obs: "Observations",
-    aria_line: "Weekly average price by product", aria_bars: "Ethanol as percent of gasoline price by state",
+    weeks: (a, b, n) => `Weeks ${a} to ${b} | ${n} states`, empty: "No data loaded yet",
+    h_health: "Pipeline health", n_health: "What is under the charts: how much data went in, what the quality rules caught, and how fast it loads.",
+    tiles: { bronze: "rows loaded (bronze)", silver: "clean rows (silver)", rej: "rows in quarantine", files: "files loaded", merged: "rows merged by upsert", range: "date range" },
+    h_quar: "Quarantine, by reason", none: "nothing in quarantine",
+    reasons: { invalid_price: "invalid price format", price_out_of_range: "price out of range", duplicate: "duplicate inside a file", missing_required: "required field missing", invalid_cnpj: "invalid CNPJ", invalid_date: "invalid date", future_date: "date in the future", unknown_product: "unknown product" },
+    h_perf: "Load time (from my own logs)",
+    perf: ["Before the fix, each file took ~3 s longer than the previous one (16 s at file 2, 26 s at file 5, download included).",
+           "Cause: the duplicate check scanned the whole bronze table on every load.",
+           "After the fix (window per file + index): flat at ~15 to 23 s per file including the download (about 4 to 5 s to load), across 40 files.",
+           "Whole history (47 files + the 4-week file): the last 40 files loaded in 11.6 minutes."],
+    h_line: "Average price per week", n_line: "Average of the state averages (not weighted by population or sales), or a single state. Weeks where fewer than 20 states reported are left out (gaps in the line).",
+    l_state: "State:", all: "All states (average)", hint_hover: "Hover the chart to read exact prices. Click a product to hide or show it.",
     prod: { "GASOLINA": "gasoline", "GASOLINA ADITIVADA": "premium gasoline", "ETANOL": "ethanol" },
-    dec: "."
+    h_ratio: "Is ethanol worth it? Over time",
+    n_ratio: "Ethanol price as a % of gasoline price. Below your threshold, ethanol is cheaper per km.",
+    why_sum: "Why 70%?", why_txt: "A flex-fuel car usually runs roughly 70% as far on a litre of ethanol as on a litre of gasoline (it depends on the car, often 70 to 75%). So ethanol is cheaper per km when its price is below that share of gasoline. Move the slider to match your car.",
+    l_thr: "Threshold:", t_avg: "Average ethanol / gasoline ratio across states", t_count: n => `Number of states where ethanol is below the threshold (out of ${n})`,
+    hint_click: "Hover for values. Click a point to pick that week for the bars and the table below.",
+    h_bars: "Ethanol as % of gasoline, by state", l_week: "Week:",
+    n_bars: (w, thr) => `Week of ${w}. Green bars are below ${thr}%, the red dashed line is your threshold.`,
+    h_top: "Most expensive gasoline by state", n_top: w => `Week of ${w}. Check the number of observations: few stations means a shakier average.`,
+    th_state: "State", th_price: "Avg price (R$/l)", th_obs: "Observations",
+    tip_week: w => `Week of ${w}`, tip_cov: (n, N) => `Only ${n} of ${N} states reported: left out of the average`, cov_note: n => ` Only ${n} states reported this week, so treat it with care.`, tip_ratio: "ratio", tip_states: "states below", tip_eth: "ethanol", tip_gas: "gasoline", tip_obs: "obs.",
+    footer: "Source: ANP open data. Built by the fuel-price-pipeline (bronze / silver / gold).", dec: "."
   },
   pt: {
     title: "Preços de combustíveis no Brasil",
-    h_line: "Preço médio por semana",
-    n_line: "Média simples das médias estaduais (sem ponderar por população ou vendas).",
-    h_bars: "Vale a pena o etanol? Preço do etanol como % da gasolina",
-    n_bars: "Última semana. Regra prática: o etanol compensa abaixo de 70% (linha vermelha).",
-    h_top: "Gasolina mais cara por estado",
-    n_top: "Última semana. Olhe o número de observações: poucos postos deixam a média menos confiável.",
-    footer: "Fonte: dados abertos da ANP. Feito com o fuel-price-pipeline (bronze / silver / gold).",
-    weeks: (a, b, n) => `Semanas de ${a} a ${b} | ${n} estados`,
-    empty: "Nenhum dado carregado ainda",
-    th_state: "Estado", th_price: "Preço médio (R$/l)", th_obs: "Observações",
-    aria_line: "Preço médio semanal por produto", aria_bars: "Etanol como percentual do preço da gasolina por estado",
+    weeks: (a, b, n) => `Semanas de ${a} a ${b} | ${n} estados`, empty: "Nenhum dado carregado ainda",
+    h_health: "Saúde do pipeline", n_health: "O que está por baixo dos gráficos: quantos dados entraram, o que as regras de qualidade pegaram e a velocidade da carga.",
+    tiles: { bronze: "linhas carregadas (bronze)", silver: "linhas limpas (silver)", rej: "linhas em quarentena", files: "arquivos carregados", merged: "linhas fundidas pelo upsert", range: "período" },
+    h_quar: "Quarentena, por motivo", none: "nada em quarentena",
+    reasons: { invalid_price: "formato de preço inválido", price_out_of_range: "preço fora da faixa", duplicate: "duplicada dentro do arquivo", missing_required: "campo obrigatório ausente", invalid_cnpj: "CNPJ inválido", invalid_date: "data inválida", future_date: "data no futuro", unknown_product: "produto desconhecido" },
+    h_perf: "Tempo de carga (dos meus próprios logs)",
+    perf: ["Antes da correção, cada arquivo demorava ~3 s a mais que o anterior (16 s no arquivo 2, 26 s no arquivo 5, com download).",
+           "Causa: a checagem de duplicatas varria a tabela bronze inteira a cada carga.",
+           "Depois da correção (janela por arquivo + índice): estável em ~15 a 23 s por arquivo incluindo o download (cerca de 4 a 5 s de carga), em 40 arquivos.",
+           "Histórico completo (47 arquivos + o arquivo de 4 semanas): os últimos 40 arquivos carregaram em 11,6 minutos."],
+    h_line: "Preço médio por semana", n_line: "Média das médias estaduais (sem ponderar por população ou vendas), ou um único estado. Semanas com menos de 20 estados reportando ficam de fora (lacunas na linha).",
+    l_state: "Estado:", all: "Todos os estados (média)", hint_hover: "Passe o mouse no gráfico para ver os preços exatos. Clique num produto para ocultar ou mostrar.",
     prod: { "GASOLINA": "gasolina", "GASOLINA ADITIVADA": "gasolina aditivada", "ETANOL": "etanol" },
-    dec: ","
+    h_ratio: "Vale a pena o etanol? Ao longo do tempo",
+    n_ratio: "Preço do etanol como % do preço da gasolina. Abaixo do seu limite, o etanol sai mais barato por km.",
+    why_sum: "Por que 70%?", why_txt: "Um carro flex costuma rodar cerca de 70% da distância com um litro de etanol em comparação com um litro de gasolina (depende do carro, muitas vezes 70 a 75%). Então o etanol sai mais barato por km quando o preço fica abaixo dessa fração da gasolina. Mova o controle para ajustar ao seu carro.",
+    l_thr: "Limite:", t_avg: "Relação etanol / gasolina média entre os estados", t_count: n => `Número de estados com etanol abaixo do limite (de ${n})`,
+    hint_click: "Passe o mouse para ver os valores. Clique num ponto para escolher essa semana nas barras e na tabela abaixo.",
+    h_bars: "Etanol como % da gasolina, por estado", l_week: "Semana:",
+    n_bars: (w, thr) => `Semana de ${w}. Barras verdes ficam abaixo de ${thr}%; a linha vermelha tracejada é o seu limite.`,
+    h_top: "Gasolina mais cara por estado", n_top: w => `Semana de ${w}. Olhe o número de observações: poucos postos deixam a média menos confiável.`,
+    th_state: "Estado", th_price: "Preço médio (R$/l)", th_obs: "Observações",
+    tip_week: w => `Semana de ${w}`, tip_cov: (n, N) => `Só ${n} de ${N} estados reportaram: fora da média`, cov_note: n => ` Só ${n} estados reportaram nesta semana, então use com cuidado.`, tip_ratio: "relação", tip_states: "estados abaixo", tip_eth: "etanol", tip_gas: "gasolina", tip_obs: "obs.",
+    footer: "Fonte: dados abertos da ANP. Feito com o fuel-price-pipeline (bronze / silver / gold).", dec: ","
   }
 };
-const qs = new URLSearchParams(location.search).get("lang");
+const COLORS = { "GASOLINA": "#1f6feb", "GASOLINA ADITIVADA": "#c2620a", "ETANOL": "#2da44e" };
+const PRODS = Object.keys(COLORS);
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; return n; };
+
+// ---------- data indexes
+const dataWeeks = [...new Set(W.map(r => r.semana))].sort();
+let weeks = [];                    // continuous list, so a missing week shows as a gap
+if (dataWeeks.length) {
+  const end = Date.parse(dataWeeks[dataWeeks.length - 1] + "T00:00:00Z");
+  for (let d = Date.parse(dataWeeks[0] + "T00:00:00Z"); d <= end; d += 7 * 864e5) weeks.push(new Date(d).toISOString().slice(0, 10));
+  if (!dataWeeks.every(w => weeks.includes(w))) weeks = dataWeeks;
+}
+const wIdx = new Map(weeks.map((w, i) => [w, i]));
+const states = [...new Set(W.map(r => r.estado_sigla))].sort();
+const cov = weeks.map(() => new Set());           // which states reported each week
+W.forEach(r => cov[wIdx.get(r.semana)].add(r.estado_sigla));
+const MIN_STATES = Math.min(20, states.length);
+const covN = i => cov[i].size;
+const lowCov = i => covN(i) < MIN_STATES;
+const price = new Map();           // "UF|PROD|i" -> {p, n}
+W.forEach(r => price.set(`${r.estado_sigla}|${r.produto}|${wIdx.get(r.semana)}`, { p: +r.preco_medio, n: +r.n_observacoes }));
+const ratio = new Map();           // "UF|i" -> pct
+R.forEach(r => ratio.set(`${r.estado_sigla}|${wIdx.get(r.semana)}`, +r.pct_etanol_vs_gasolina));
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const priceSeries = (uf, prod) => weeks.map((_, i) => {
+  if (uf !== "ALL") { const o = price.get(`${uf}|${prod}|${i}`); return o ? o.p : null; }
+  if (lowCov(i)) return null;
+  return mean(states.map(s => price.get(`${s}|${prod}|${i}`)).filter(Boolean).map(o => o.p));
+});
+const nStates = states.length;
+
+// ---------- state of the UI
 let lang = "en";
 try { lang = localStorage.getItem("lang") || ((navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en"); } catch (e) {}
+const qs = new URLSearchParams(location.search).get("lang");
 if (qs === "en" || qs === "pt") lang = qs;
-let t = I18N[lang];
-let fmt = x => x.toFixed(2).replace(".", t.dec);
-function render() {
-  t = I18N[lang];
-  fmt = x => x.toFixed(2).replace(".", t.dec);
-  document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach(n => n.textContent = t[n.dataset.i18n]);
-  document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
-  document.title = t.title + ' | fuel-price-pipeline';
-  const weeks = [...new Set(W.map(r => r.semana))].sort();
-  const latest = weeks[weeks.length - 1];
-  
-  document.getElementById("sub").textContent = weeks.length
-    ? t.weeks(weeks[0], latest, new Set(W.map(r => r.estado_sigla)).size)
-    : t.empty;
-  
-  // ---- line chart: mean of state averages per product and week
-  (function () {
-    const products = Object.keys(COLORS).filter(p => W.some(r => r.produto === p));
-    const series = products.map(p => ({
-      p, pts: weeks.map(w => {
-        const v = W.filter(r => r.semana === w && r.produto === p).map(r => r.preco_medio);
-        return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-      })
-    }));
-    const all = series.flatMap(s => s.pts).filter(v => v !== null);
-    if (!all.length) return;
-    const lo = Math.floor(Math.min(...all) * 2) / 2, hi = Math.ceil(Math.max(...all) * 2) / 2;
-    const w = 900, h = 300, m = { l: 48, r: 90, t: 12, b: 32 };
-    const x = i => m.l + (weeks.length === 1 ? (w - m.l - m.r) / 2 : i * (w - m.l - m.r) / (weeks.length - 1));
-    const y = v => m.t + (hi - v) * (h - m.t - m.b) / (hi - lo);
-    const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": t.aria_line });
-    for (let g = lo; g <= hi + 1e-9; g += 0.5) {
-      svg.append(el("line", { x1: m.l, x2: w - m.r, y1: y(g), y2: y(g), stroke: "#e6e9ed" }));
-      svg.append(el("text", { x: m.l - 8, y: y(g) + 4, "text-anchor": "end", "font-size": 12, fill: "#5d6670" }, fmt(g)));
-    }
-    weeks.forEach((wk, i) => svg.append(el("text", { x: x(i), y: h - 10, "text-anchor": "middle", "font-size": 12, fill: "#5d6670" }, wk.slice(5))));
-    series.forEach(s => {
-      const pts = s.pts.map((v, i) => v === null ? null : [x(i), y(v)]).filter(Boolean);
-      svg.append(el("polyline", { points: pts.map(q => q.join(",")).join(" "), fill: "none", stroke: COLORS[s.p], "stroke-width": 2.5 }));
-      pts.forEach(q => svg.append(el("circle", { cx: q[0], cy: q[1], r: 3.5, fill: COLORS[s.p] })));
-      const last = pts[pts.length - 1];
-      svg.append(el("text", { x: last[0] + 8, y: last[1] + 4, "font-size": 12, fill: COLORS[s.p], "font-weight": 600 },
-        fmt(s.pts[s.pts.length - 1])));
-    });
-    document.getElementById("line").replaceChildren(svg);
-    document.getElementById("legend").innerHTML = products.map(p =>
-      `<span><i style="background:${COLORS[p]}"></i>${t.prod[p]}</span>`).join("");
-  })();
-  
-  // ---- horizontal bars: ethanol / gasoline ratio, latest week
-  (function () {
-    const rows = R.filter(r => r.semana === latest).sort((a, b) => a.pct_etanol_vs_gasolina - b.pct_etanol_vs_gasolina);
-    if (!rows.length) return;
-    const rowH = 24, m = { l: 44, r: 60, t: 8, b: 26 }, w = 900, h = m.t + m.b + rows.length * rowH;
-    const lo = 50, hi = Math.max(80, Math.ceil(Math.max(...rows.map(r => r.pct_etanol_vs_gasolina)) / 5) * 5);
-    const x = v => m.l + (v - lo) * (w - m.l - m.r) / (hi - lo);
-    const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": t.aria_bars });
-    for (let g = lo; g <= hi; g += 10) {
-      svg.append(el("line", { x1: x(g), x2: x(g), y1: m.t, y2: h - m.b, stroke: "#e6e9ed" }));
-      svg.append(el("text", { x: x(g), y: h - 8, "text-anchor": "middle", "font-size": 12, fill: "#5d6670" }, g + "%"));
-    }
-    svg.append(el("line", { x1: x(70), x2: x(70), y1: m.t, y2: h - m.b, stroke: "#cf222e", "stroke-width": 2, "stroke-dasharray": "5 4" }));
-    rows.forEach((r, i) => {
-      const yy = m.t + i * rowH, v = r.pct_etanol_vs_gasolina, good = v < 70;
-      svg.append(el("text", { x: m.l - 8, y: yy + 16, "text-anchor": "end", "font-size": 12, fill: "#1b1f24" }, r.estado_sigla));
-      svg.append(el("rect", { x: x(lo), y: yy + 4, width: Math.max(0, x(v) - x(lo)), height: 14, rx: 2, fill: good ? "#2da44e" : "#9aa5b1" }));
-      svg.append(el("text", { x: x(v) + 6, y: yy + 16, "font-size": 12, fill: "#1b1f24", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, v.toFixed(1).replace(".", t.dec) + "%"));
-    });
-    document.getElementById("bars").replaceChildren(svg);
-  })();
-  
-  // ---- table: most expensive gasoline, latest week
-  (function () {
-    const rows = W.filter(r => r.semana === latest && r.produto === "GASOLINA")
-      .sort((a, b) => b.preco_medio - a.preco_medio).slice(0, 5);
-    if (!rows.length) return;
-    document.getElementById("top").innerHTML =
-      `<table><thead><tr><th>${t.th_state}</th><th class="num">${t.th_price}</th><th class="num">${t.th_obs}</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td>${r.estado_sigla}</td><td class="num">${fmt(r.preco_medio)}</td><td class="num">${r.n_observacoes}</td></tr>`).join("") +
-      `</tbody></table>`;
-  })();
-  
+let t = I18N[lang], uf = "ALL", thr = 70, sel = 0;
+const hidden = new Set();
+for (let i = weeks.length - 1; i >= 0; i--) { if (!lowCov(i)) { sel = i; break; } }
+const num = (x, d = 2) => x.toFixed(d).replace(".", t.dec);
+
+// ---------- tooltip
+const tip = $("tip");
+function showTip(html, ev) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const pad = 14, r = tip.getBoundingClientRect();
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, y) + "px";
 }
-document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => {
-  lang = b.dataset.lang;
-  try { localStorage.setItem('lang', lang); } catch (e) {}
-  render();
-}));
-render();
+const hideTip = () => { tip.style.display = "none"; };
+
+// ---------- generic line chart with hover + click
+function niceStep(range) { const raw = range / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+function lineChart(host, o) {
+  const w = 460 * (o.wide ? 2 : 1), h = o.h || 280, m = { l: 46, r: o.wide ? 60 : 16, t: 12, b: 30 };
+  const n = weeks.length;
+  const vals = o.series.filter(s => !hidden.has(s.id)).flatMap(s => s.vals).filter(v => v !== null);
+  if (o.hline !== undefined) vals.push(o.hline);
+  host.replaceChildren();
+  if (!vals.length) return;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (o.yMin !== undefined) lo = Math.min(lo, o.yMin);
+  if (o.yMax !== undefined) hi = Math.max(hi, o.yMax);
+  const step = niceStep(Math.max(hi - lo, 0.001));
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const x = i => m.l + (n === 1 ? (w - m.l - m.r) / 2 : i * (w - m.l - m.r) / (n - 1));
+  const y = v => m.t + (hi - v) * (h - m.t - m.b) / (hi - lo);
+  const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": o.aria });
+  for (let g = lo; g <= hi + 1e-9; g += step) {
+    svg.append(el("line", { x1: m.l, x2: w - m.r, y1: y(g), y2: y(g), stroke: "#e6e9ed" }));
+    svg.append(el("text", { x: m.l - 8, y: y(g) + 4, "text-anchor": "end", "font-size": 12, fill: "#5d6670" }, o.yfmt(g)));
+  }
+  const ticks = Math.min(n, o.wide ? 8 : 4), tstep = Math.max(1, Math.round((n - 1) / Math.max(1, ticks - 1)));
+  for (let i = 0; i < n; i += tstep) svg.append(el("text", { x: x(i), y: h - 10, "text-anchor": i === 0 ? "start" : (x(i) > w - m.r - 24 ? "end" : "middle"), "font-size": 12, fill: "#5d6670" }, weeks[i].slice(0, 7)));
+  if (o.hline !== undefined) svg.append(el("line", { x1: m.l, x2: w - m.r, y1: y(o.hline), y2: y(o.hline), stroke: "#cf222e", "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
+  if (o.mark !== undefined && n > 1) svg.append(el("line", { x1: x(o.mark), x2: x(o.mark), y1: m.t, y2: h - m.b, stroke: "#9aa5b1", "stroke-width": 1.5 }));
+  o.series.filter(s => !hidden.has(s.id)).forEach(s => {
+    let d = "", pen = false;
+    s.vals.forEach((v, i) => { if (v === null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); pen = true; });
+    svg.append(el("path", { d, fill: "none", stroke: s.color, "stroke-width": n > 40 ? 1.8 : 2.5, "stroke-linejoin": "round" }));
+    let li = s.vals.length - 1; while (li >= 0 && s.vals[li] === null) li--;
+    if (li >= 0) {
+      svg.append(el("circle", { cx: x(li), cy: y(s.vals[li]), r: 3.5, fill: s.color }));
+      if (o.endLabel) svg.append(el("text", { x: x(li) + 8, y: y(s.vals[li]) + 4, "font-size": 12, fill: s.color, "font-weight": 600 }, o.yfmt(s.vals[li])));
+    }
+  });
+  const guide = el("line", { y1: m.t, y2: h - m.b, stroke: "#5d6670", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
+  const dots = o.series.filter(s => !hidden.has(s.id)).map(s => el("circle", { r: 4.5, fill: "#fff", stroke: s.color, "stroke-width": 2, visibility: "hidden" }));
+  svg.append(guide); dots.forEach(d => svg.append(d));
+  const cap = el("rect", { x: m.l, y: m.t, width: w - m.l - m.r, height: h - m.t - m.b, fill: "transparent", style: o.onClick ? "cursor:pointer" : "" });
+  svg.append(cap);
+  const idxAt = ev => { const r = svg.getBoundingClientRect(), xv = (ev.clientX - r.left) / r.width * w; return Math.max(0, Math.min(n - 1, Math.round((xv - m.l) / (w - m.l - m.r) * (n - 1)))); };
+  cap.addEventListener("pointermove", ev => {
+    const i = idxAt(ev); guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("visibility", "visible");
+    const vs = o.series.filter(s => !hidden.has(s.id));
+    vs.forEach((s, k) => { const v = s.vals[i]; if (v === null) dots[k].setAttribute("visibility", "hidden"); else { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); dots[k].setAttribute("visibility", "visible"); } });
+    showTip(`<b>${t.tip_week(weeks[i])}</b><br>` + vs.map(s => `<i style="background:${s.color}"></i>${s.label}: <b>${s.vals[i] === null ? "–" : o.tipfmt(s.vals[i])}</b>`).join("<br>") + (o.extra ? "<br>" + o.extra(i) : "") + (o.cov && lowCov(i) ? `<br><span style="color:#ffb4a9">${t.tip_cov(covN(i), nStates)}</span>` : ""), ev);
+  });
+  cap.addEventListener("pointerleave", () => { guide.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); });
+  if (o.onClick) cap.addEventListener("click", ev => o.onClick(idxAt(ev)));
+  host.append(svg);
+}
+
+// ---------- sections
+function renderHealth() {
+  $("healthCard").style.display = H ? "" : "none"; if (!H) return;
+  const merged = H.bronze_rows - H.silver_rows - H.rejected_rows, f = x => Number(x).toLocaleString(lang === "pt" ? "pt-BR" : "en-US");
+  const T = t.tiles, items = [[f(H.bronze_rows), T.bronze], [f(H.silver_rows), T.silver], [f(H.rejected_rows), T.rej], [f(H.files_loaded), T.files], [f(Math.max(0, merged)), T.merged], [`${H.date_min.slice(0, 4)}–${H.date_max.slice(0, 4)}`, T.range]];
+  $("tiles").innerHTML = items.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+  const ent = Object.entries(H.rejected_by_reason || {}).sort((a, b) => b[1] - a[1]);
+  $("quar").innerHTML = ent.length ? ent.map(([k, v]) => `<li>${t.reasons[k] || k}: <b>${f(v)}</b></li>`).join("") : `<li>${t.none}</li>`;
+  $("perf").innerHTML = t.perf.map(s => `<li>${s}</li>`).join("");
+}
+function renderPrices() {
+  const series = PRODS.filter(p => W.some(r => r.produto === p)).map(p => ({ id: p, label: t.prod[p], color: COLORS[p], vals: priceSeries(uf, p) }));
+  lineChart($("line"), { series, wide: true, h: 300, yfmt: v => num(v), tipfmt: v => "R$ " + num(v), aria: t.h_line, endLabel: true, cov: uf === "ALL",
+    extra: i => { const o = uf === "ALL" ? null : price.get(`${uf}|GASOLINA|${i}`); return o ? `<span style="opacity:.7">${t.tip_gas} ${t.tip_obs}: ${o.n}</span>` : ""; } });
+  $("legend").innerHTML = series.map(s => `<button class="chip" data-p="${s.id}" aria-pressed="${!hidden.has(s.id)}"><i style="background:${s.color}"></i>${s.label}</button>`).join("");
+  $("legend").querySelectorAll(".chip").forEach(b => b.onclick = () => { const p = b.dataset.p; hidden.has(p) ? hidden.delete(p) : hidden.add(p); renderPrices(); });
+}
+function ratioSeries() {
+  const avg = weeks.map((_, i) => lowCov(i) ? null : mean(states.map(s => ratio.get(`${s}|${i}`)).filter(v => v !== undefined)));
+  const cnt = weeks.map((_, i) => { if (lowCov(i)) return null; const v = states.map(s => ratio.get(`${s}|${i}`)).filter(v => v !== undefined); return v.length ? v.filter(x => x < thr).length : null; });
+  return { avg, cnt };
+}
+function renderRatio() {
+  $("thrV").textContent = thr + "%"; $("tCount").textContent = t.t_count(nStates);
+  const { avg, cnt } = ratioSeries();
+  lineChart($("ratioAvg"), { series: [{ id: "avg", label: t.tip_ratio, color: "#1f6feb", vals: avg }], hline: thr, mark: sel, h: 240, yfmt: v => num(v, 0) + "%", tipfmt: v => num(v, 1) + "%", aria: t.t_avg, onClick: pick, cov: true });
+  lineChart($("ratioCount"), { series: [{ id: "cnt", label: t.tip_states, color: "#2da44e", vals: cnt }], mark: sel, yMin: 0, yMax: nStates, h: 240, yfmt: v => num(v, 0), tipfmt: v => num(v, 0) + " / " + nStates, aria: t.t_count(nStates), onClick: pick, cov: true });
+}
+function pick(i) { sel = i; $("wk").value = i; renderWeek(); renderRatio(); }
+function renderBars() {
+  const host = $("bars"); host.replaceChildren();
+  const rows = states.map(s => ({ s, v: ratio.get(`${s}|${sel}`) })).filter(r => r.v !== undefined).sort((a, b) => a.v - b.v);
+  $("nBars").textContent = t.n_bars(weeks[sel], thr) + (lowCov(sel) ? t.cov_note(covN(sel)) : "");
+  if (!rows.length) return;
+  const rowH = 24, m = { l: 44, r: 60, t: 8, b: 26 }, w = 900, h = m.t + m.b + rows.length * rowH;
+  const lo = 50, hi = Math.max(90, Math.ceil(Math.max(...rows.map(r => r.v)) / 5) * 5);
+  const x = v => m.l + (v - lo) * (w - m.l - m.r) / (hi - lo);
+  const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": t.h_bars });
+  for (let g = lo; g <= hi; g += 10) { svg.append(el("line", { x1: x(g), x2: x(g), y1: m.t, y2: h - m.b, stroke: "#e6e9ed" })); svg.append(el("text", { x: x(g), y: h - 8, "text-anchor": "middle", "font-size": 12, fill: "#5d6670" }, g + "%")); }
+  svg.append(el("line", { x1: x(thr), x2: x(thr), y1: m.t, y2: h - m.b, stroke: "#cf222e", "stroke-width": 2, "stroke-dasharray": "5 4" }));
+  rows.forEach((r, i) => {
+    const yy = m.t + i * rowH, good = r.v < thr, e = price.get(`${r.s}|ETANOL|${sel}`), g = price.get(`${r.s}|GASOLINA|${sel}`);
+    svg.append(el("text", { x: m.l - 8, y: yy + 16, "text-anchor": "end", "font-size": 12, fill: "#1b1f24" }, r.s));
+    svg.append(el("rect", { x: x(lo), y: yy + 4, width: Math.max(0, x(r.v) - x(lo)), height: 14, rx: 2, fill: good ? "#2da44e" : "#9aa5b1" }));
+    svg.append(el("text", { x: x(r.v) + 6, y: yy + 16, "font-size": 12, fill: "#1b1f24", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, num(r.v, 1) + "%"));
+    const hit = el("rect", { x: 0, y: yy, width: w, height: rowH, fill: "transparent" });
+    hit.addEventListener("pointermove", ev => showTip(`<b>${r.s}</b> | ${t.tip_week(weeks[sel])}<br>${t.tip_ratio}: <b>${num(r.v, 1)}%</b>` + (e ? `<br>${t.tip_eth}: R$ ${num(e.p)}` : "") + (g ? `<br>${t.tip_gas}: R$ ${num(g.p)}` : ""), ev));
+    hit.addEventListener("pointerleave", hideTip); svg.append(hit);
+  });
+  host.append(svg);
+}
+function renderTable() {
+  $("nTop").textContent = t.n_top(weeks[sel]);
+  const rows = states.map(s => ({ s, o: price.get(`${s}|GASOLINA|${sel}`) })).filter(r => r.o).sort((a, b) => b.o.p - a.o.p).slice(0, 5);
+  $("top").innerHTML = rows.length ? `<table><thead><tr><th>${t.th_state}</th><th class="num">${t.th_price}</th><th class="num">${t.th_obs}</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.s}</td><td class="num">${num(r.o.p)}</td><td class="num">${r.o.n}</td></tr>`).join("") + `</tbody></table>` : "";
+}
+function renderWeek() { $("wkV").textContent = weeks[sel] || ""; renderBars(); renderTable(); }
+
+function renderAll() {
+  t = I18N[lang]; document.documentElement.lang = lang; document.title = t.title + " | fuel-price-pipeline";
+  document.querySelectorAll("[data-i18n]").forEach(n => { const v = t[n.dataset.i18n]; if (typeof v === "string") n.textContent = v; });
+  document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+  $("sub").textContent = weeks.length ? t.weeks(weeks[0], weeks[weeks.length - 1], nStates) : t.empty;
+  const keep = uf; $("stateSel").innerHTML = `<option value="ALL">${t.all}</option>` + states.map(s => `<option>${s}</option>`).join(""); $("stateSel").value = keep;
+  if (!weeks.length) return;
+  renderHealth(); renderPrices(); renderRatio(); renderWeek();
+}
+document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click", () => { lang = b.dataset.lang; try { localStorage.setItem("lang", lang); } catch (e) {} renderAll(); }));
+$("stateSel").addEventListener("change", e => { uf = e.target.value; renderPrices(); });
+$("thr").addEventListener("input", e => { thr = +e.target.value; renderRatio(); renderBars(); $("thrV").textContent = thr + "%"; });
+$("wk").max = Math.max(0, weeks.length - 1); $("wk").value = sel;
+$("wk").addEventListener("input", e => { sel = +e.target.value; renderRatio(); renderWeek(); });
+renderAll();
 </script>
 </body>
 </html>

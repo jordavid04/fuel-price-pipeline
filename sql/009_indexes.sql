@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS ix_bronze_file_sha256 ON bronze.precos_combustiveis (file_sha256);
