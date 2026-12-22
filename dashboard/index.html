@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel prices in Brazil | fuel-price-pipeline</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5d6670; --line:#d9dee3; --bg:#f6f7f9; --card:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         color:var(--ink); background:var(--bg); }
+  main { max-width:980px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:20px 22px; margin-bottom:22px; }
+  h2 { font-size:17px; margin:0 0 4px; }
+  .note { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  svg { width:100%; height:auto; display:block; }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:13px; margin-top:8px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  footer { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fuel prices in Brazil</h1>
+  <p class="sub" id="sub"></p>
+
+  <section class="card">
+    <h2>Average price per week</h2>
+    <p class="note">Simple average of the state averages (not weighted by population or sales).</p>
+    <div id="line"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card">
+    <h2>Is ethanol worth it? Ethanol price as % of gasoline</h2>
+    <p class="note">Latest week. Rule of thumb: ethanol pays off below 70% (red line).</p>
+    <div id="bars"></div>
+  </section>
+
+  <section class="card">
+    <h2>Most expensive gasoline by state</h2>
+    <p class="note">Latest week. Check the number of observations: few stations means a shakier average.</p>
+    <div id="top"></div>
+  </section>
+
+  <footer>Source: ANP open data. Built by the fuel-price-pipeline (bronze / silver / gold).</footer>
+</main>
+
+<script src="data.js"></script>
+<script>
+const W = window.WEEKLY || [], R = window.RATIO || [];
+const COLORS = { "GASOLINA":"#1f6feb", "GASOLINA ADITIVADA":"#c2620a", "ETANOL":"#2da44e" };
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, text) => {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+const fmt = x => x.toFixed(2).replace(".", ",");
+const weeks = [...new Set(W.map(r => r.semana))].sort();
+const latest = weeks[weeks.length - 1];
+
+document.getElementById("sub").textContent = weeks.length
+  ? `Weeks ${weeks[0]} to ${latest} | ${new Set(W.map(r => r.estado_sigla)).size} states`
+  : "No data loaded yet";
+
+// ---- line chart: mean of state averages per product and week
+(function () {
+  const products = Object.keys(COLORS).filter(p => W.some(r => r.produto === p));
+  const series = products.map(p => ({
+    p, pts: weeks.map(w => {
+      const v = W.filter(r => r.semana === w && r.produto === p).map(r => r.preco_medio);
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    })
+  }));
+  const all = series.flatMap(s => s.pts).filter(v => v !== null);
+  if (!all.length) return;
+  const lo = Math.floor(Math.min(...all) * 2) / 2, hi = Math.ceil(Math.max(...all) * 2) / 2;
+  const w = 900, h = 300, m = { l: 48, r: 90, t: 12, b: 32 };
+  const x = i => m.l + (weeks.length === 1 ? (w - m.l - m.r) / 2 : i * (w - m.l - m.r) / (weeks.length - 1));
+  const y = v => m.t + (hi - v) * (h - m.t - m.b) / (hi - lo);
+  const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": "Weekly average price by product" });
+  for (let t = lo; t <= hi + 1e-9; t += 0.5) {
+    svg.append(el("line", { x1: m.l, x2: w - m.r, y1: y(t), y2: y(t), stroke: "#e6e9ed" }));
+    svg.append(el("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end", "font-size": 12, fill: "#5d6670" }, fmt(t)));
+  }
+  weeks.forEach((wk, i) => svg.append(el("text", { x: x(i), y: h - 10, "text-anchor": "middle", "font-size": 12, fill: "#5d6670" }, wk.slice(5))));
+  series.forEach(s => {
+    const pts = s.pts.map((v, i) => v === null ? null : [x(i), y(v)]).filter(Boolean);
+    svg.append(el("polyline", { points: pts.map(q => q.join(",")).join(" "), fill: "none", stroke: COLORS[s.p], "stroke-width": 2.5 }));
+    pts.forEach(q => svg.append(el("circle", { cx: q[0], cy: q[1], r: 3.5, fill: COLORS[s.p] })));
+    const last = pts[pts.length - 1];
+    svg.append(el("text", { x: last[0] + 8, y: last[1] + 4, "font-size": 12, fill: COLORS[s.p], "font-weight": 600 },
+      fmt(s.pts[s.pts.length - 1])));
+  });
+  document.getElementById("line").append(svg);
+  document.getElementById("legend").innerHTML = products.map(p =>
+    `<span><i style="background:${COLORS[p]}"></i>${p.toLowerCase()}</span>`).join("");
+})();
+
+// ---- horizontal bars: ethanol / gasoline ratio, latest week
+(function () {
+  const rows = R.filter(r => r.semana === latest).sort((a, b) => a.pct_etanol_vs_gasolina - b.pct_etanol_vs_gasolina);
+  if (!rows.length) return;
+  const rowH = 24, m = { l: 44, r: 60, t: 8, b: 26 }, w = 900, h = m.t + m.b + rows.length * rowH;
+  const lo = 50, hi = Math.max(80, Math.ceil(Math.max(...rows.map(r => r.pct_etanol_vs_gasolina)) / 5) * 5);
+  const x = v => m.l + (v - lo) * (w - m.l - m.r) / (hi - lo);
+  const svg = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": "Ethanol as percent of gasoline price by state" });
+  for (let t = lo; t <= hi; t += 10) {
+    svg.append(el("line", { x1: x(t), x2: x(t), y1: m.t, y2: h - m.b, stroke: "#e6e9ed" }));
+    svg.append(el("text", { x: x(t), y: h - 8, "text-anchor": "middle", "font-size": 12, fill: "#5d6670" }, t + "%"));
+  }
+  rows.forEach((r, i) => {
+    const yy = m.t + i * rowH, v = r.pct_etanol_vs_gasolina, good = v < 70;
+    svg.append(el("text", { x: m.l - 8, y: yy + 16, "text-anchor": "end", "font-size": 12, fill: "#1b1f24" }, r.estado_sigla));
+    svg.append(el("rect", { x: x(lo), y: yy + 4, width: Math.max(0, x(v) - x(lo)), height: 14, rx: 2, fill: good ? "#2da44e" : "#9aa5b1" }));
+    svg.append(el("text", { x: x(v) + 6, y: yy + 16, "font-size": 12, fill: "#1b1f24" }, v.toFixed(1).replace(".", ",") + "%"));
+  });
+  svg.append(el("line", { x1: x(70), x2: x(70), y1: m.t, y2: h - m.b, stroke: "#cf222e", "stroke-width": 2, "stroke-dasharray": "5 4" }));
+  document.getElementById("bars").append(svg);
+})();
+
+// ---- table: most expensive gasoline, latest week
+(function () {
+  const rows = W.filter(r => r.semana === latest && r.produto === "GASOLINA")
+    .sort((a, b) => b.preco_medio - a.preco_medio).slice(0, 5);
+  if (!rows.length) return;
+  document.getElementById("top").innerHTML =
+    `<table><thead><tr><th>State</th><th class="num">Avg price (R$/l)</th><th class="num">Observations</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.estado_sigla}</td><td class="num">${fmt(r.preco_medio)}</td><td class="num">${r.n_observacoes}</td></tr>`).join("") +
+    `</tbody></table>`;
+})();
+</script>
+</body>
+</html>
