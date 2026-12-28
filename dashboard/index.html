@@ -58,7 +58,8 @@
     <h1 data-i18n="title"></h1>
     <div class="lang"><button data-lang="en">EN</button><button data-lang="pt">PT</button></div>
   </div>
-  <p class="sub" id="sub"></p>
+  <p class="sub" id="sub" style="margin-bottom:4px"></p>
+  <p class="sub" id="fresh" style="font-size:13px"></p>
 
   <section class="card" id="healthCard">
     <h2 data-i18n="h_health"></h2>
@@ -77,6 +78,25 @@
     <div id="line"></div>
     <div class="chips" id="legend"></div>
     <div class="hint" data-i18n="hint_hover"></div>
+  </section>
+
+  <section class="card" id="fcCard">
+    <h2 data-i18n="h_fc"></h2>
+    <p class="note" data-i18n="n_fc"></p>
+    <div id="fcLine"></div>
+    <div class="chips" id="fcLegend"></div>
+    <p class="hint" data-i18n="hint_hover"></p>
+    <div id="fcTable" style="margin-top:14px"></div>
+    <p class="note" id="fcVerdict" style="margin-top:12px"></p>
+    <p class="note" id="fcNext"></p>
+    <p class="note" id="fcTrack"></p>
+    <p class="note" data-i18n="fc_caveat"></p>
+  </section>
+
+  <section class="card" id="anCard">
+    <h2 data-i18n="h_an"></h2>
+    <p class="note" data-i18n="n_an"></p>
+    <div id="anTable"></div>
   </section>
 
   <section class="card">
@@ -113,8 +133,9 @@
 <div id="tip"></div>
 
 <script src="data.js"></script>
+<script src="forecast.js"></script>
 <script>
-const W = window.WEEKLY || [], R = window.RATIO || [], H = window.HEALTH || null;
+const W = window.WEEKLY || [], R = window.RATIO || [], H = window.HEALTH || null, F = window.FORECAST || null, A = window.ANOMALIES || null;
 const I18N = {
   en: {
     title: "Fuel prices in Brazil",
@@ -141,6 +162,20 @@ const I18N = {
     h_top: "Most expensive gasoline by state", n_top: w => `Week of ${w}. Check the number of observations: few stations means a shakier average.`,
     th_state: "State", th_price: "Avg price (R$/l)", th_obs: "Observations",
     tip_week: w => `Week of ${w}`, tip_cov: (n, N) => `Only ${n} of ${N} states reported: left out of the average`, cov_note: n => ` Only ${n} states reported this week, so treat it with care.`, tip_ratio: "ratio", tip_states: "states below", tip_eth: "ethanol", tip_gas: "gasoline", tip_obs: "obs.",
+    h_fc: "Can a model predict next week's gasoline price?",
+    n_fc: "National average gasoline price, one week ahead, over the last year. Every week the models are re-fitted using only past data (walk-forward), then predict the following week. The bar to beat is the simple rule: next week = this week.",
+    fc_models: { naive: "Same as last week (baseline)", ma4: "Average of last 4 weeks", ridge: "Ridge regression", gbr: "Gradient boosting" },
+    fc_actual: "actual", th_model: "Model", th_mae: "Mean error (R$/l)", th_vs: "vs baseline", fc_base: "baseline",
+    fc_win: (name, pct) => `Best model: ${name}, with ${pct}% less error than the baseline.`,
+    fc_small: (name, pct) => `Best model: ${name}, with only ${pct}% less error than the baseline. That is a small gain, and with one year of test weeks it could be luck. Most of the error comes from a few weeks with big price jumps that no model here anticipates.`,
+    fc_lose: "No model beat the baseline over this period. That is a valid result: weekly prices move slowly, so \"same as last week\" is hard to beat.",
+    fc_next: (w, v, from, last) => `Forecast for the week of ${w} (ridge): R$ ${v} per litre, after R$ ${last} in the week of ${from}.`,
+    fc_caveat: "Prices also depend on refinery pricing, taxes and exchange rates, which this model does not see. It is a learning project, not financial advice.",
+    fc_wait: since => `Live track record: every run saves its forecasts (since ${since}) and scores them when the real week arrives. None has been scored yet.`,
+    fc_live: (n, r, b) => `Live track record: ${n} forecast${n === 1 ? "" : "s"} scored so far. Mean error R$ ${r} per litre for ridge vs R$ ${b} for "same as last week".`,
+    h_an: "Unusual weekly price moves", n_an: "A move is flagged when a state's weekly price change is far from what is normal for that state and product (robust z-score of 4 or more, last 6 months). Nothing is removed from the data. When many states show up in the same week, it is usually a national price change.",
+    th_week: "Week", th_prod: "Product", th_chg: "Change (R$/l)", th_z: "Robust z", an_none: "No unusual moves in the last 6 months.",
+    fresh: (d, r) => `Data up to ${d}` + (r ? ` | pipeline last run ${r}` : ""),
     footer: "Source: ANP open data. Built by the fuel-price-pipeline (bronze / silver / gold).", dec: "."
   },
   pt: {
@@ -168,6 +203,20 @@ const I18N = {
     h_top: "Gasolina mais cara por estado", n_top: w => `Semana de ${w}. Olhe o número de observações: poucos postos deixam a média menos confiável.`,
     th_state: "Estado", th_price: "Preço médio (R$/l)", th_obs: "Observações",
     tip_week: w => `Semana de ${w}`, tip_cov: (n, N) => `Só ${n} de ${N} estados reportaram: fora da média`, cov_note: n => ` Só ${n} estados reportaram nesta semana, então use com cuidado.`, tip_ratio: "relação", tip_states: "estados abaixo", tip_eth: "etanol", tip_gas: "gasolina", tip_obs: "obs.",
+    h_fc: "Um modelo consegue prever o preço da gasolina da próxima semana?",
+    n_fc: "Preço médio nacional da gasolina, uma semana à frente, no último ano. A cada semana os modelos são treinados de novo só com dados do passado (walk-forward) e prevêem a semana seguinte. A régua é a regra simples: próxima semana = esta semana.",
+    fc_models: { naive: "Igual à semana passada (baseline)", ma4: "Média das últimas 4 semanas", ridge: "Regressão Ridge", gbr: "Gradient boosting" },
+    fc_actual: "real", th_model: "Modelo", th_mae: "Erro médio (R$/l)", th_vs: "vs baseline", fc_base: "baseline",
+    fc_win: (name, pct) => `Melhor modelo: ${name}, com ${pct}% menos erro que o baseline.`,
+    fc_small: (name, pct) => `Melhor modelo: ${name}, com apenas ${pct}% menos erro que o baseline. É um ganho pequeno e, com um ano de semanas de teste, pode ser sorte. A maior parte do erro vem de poucas semanas com saltos grandes de preço que nenhum modelo aqui antecipa.`,
+    fc_lose: "Nenhum modelo superou o baseline neste período. É um resultado válido: o preço semanal muda devagar, então \"igual à semana passada\" é difícil de bater.",
+    fc_next: (w, v, from, last) => `Previsão para a semana de ${w} (ridge): R$ ${v} por litro, depois de R$ ${last} na semana de ${from}.`,
+    fc_caveat: "O preço também depende da política de preços das refinarias, impostos e câmbio, que este modelo não enxerga. É um projeto de aprendizado, não recomendação financeira.",
+    fc_wait: since => `Histórico ao vivo: cada execução salva suas previsões (desde ${since}) e as avalia quando a semana real chega. Nenhuma foi avaliada ainda.`,
+    fc_live: (n, r, b) => `Histórico ao vivo: ${n} ${n === 1 ? "previsão avaliada" : "previsões avaliadas"} até agora. Erro médio de R$ ${r} por litro no ridge contra R$ ${b} no "igual à semana passada".`,
+    h_an: "Movimentos incomuns de preço por semana", n_an: "Um movimento é sinalizado quando a variação semanal do preço de um estado está longe do normal para aquele estado e produto (z-score robusto de 4 ou mais, últimos 6 meses). Nada é removido dos dados. Quando muitos estados aparecem na mesma semana, costuma ser um reajuste nacional.",
+    th_week: "Semana", th_prod: "Produto", th_chg: "Variação (R$/l)", th_z: "Z robusto", an_none: "Nenhum movimento incomum nos últimos 6 meses.",
+    fresh: (d, r) => `Dados até ${d}` + (r ? ` | última execução do pipeline em ${r}` : ""),
     footer: "Fonte: dados abertos da ANP. Feito com o fuel-price-pipeline (bronze / silver / gold).", dec: ","
   }
 };
@@ -230,7 +279,7 @@ const hideTip = () => { tip.style.display = "none"; };
 function niceStep(range) { const raw = range / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
 function lineChart(host, o) {
   const w = 460 * (o.wide ? 2 : 1), h = o.h || 280, m = { l: 46, r: o.wide ? 60 : 16, t: 12, b: 30 };
-  const n = weeks.length;
+  const wk = o.weeks || weeks, n = wk.length;
   const vals = o.series.filter(s => !hidden.has(s.id)).flatMap(s => s.vals).filter(v => v !== null);
   if (o.hline !== undefined) vals.push(o.hline);
   host.replaceChildren();
@@ -248,13 +297,13 @@ function lineChart(host, o) {
     svg.append(el("text", { x: m.l - 8, y: y(g) + 4, "text-anchor": "end", "font-size": 12, fill: "#5d6670" }, o.yfmt(g)));
   }
   const ticks = Math.min(n, o.wide ? 8 : 4), tstep = Math.max(1, Math.round((n - 1) / Math.max(1, ticks - 1)));
-  for (let i = 0; i < n; i += tstep) svg.append(el("text", { x: x(i), y: h - 10, "text-anchor": i === 0 ? "start" : (x(i) > w - m.r - 24 ? "end" : "middle"), "font-size": 12, fill: "#5d6670" }, weeks[i].slice(0, 7)));
+  for (let i = 0; i < n; i += tstep) svg.append(el("text", { x: x(i), y: h - 10, "text-anchor": i === 0 ? "start" : (x(i) > w - m.r - 24 ? "end" : "middle"), "font-size": 12, fill: "#5d6670" }, wk[i].slice(0, 7)));
   if (o.hline !== undefined) svg.append(el("line", { x1: m.l, x2: w - m.r, y1: y(o.hline), y2: y(o.hline), stroke: "#cf222e", "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
   if (o.mark !== undefined && n > 1) svg.append(el("line", { x1: x(o.mark), x2: x(o.mark), y1: m.t, y2: h - m.b, stroke: "#9aa5b1", "stroke-width": 1.5 }));
   o.series.filter(s => !hidden.has(s.id)).forEach(s => {
     let d = "", pen = false;
     s.vals.forEach((v, i) => { if (v === null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); pen = true; });
-    svg.append(el("path", { d, fill: "none", stroke: s.color, "stroke-width": n > 40 ? 1.8 : 2.5, "stroke-linejoin": "round" }));
+    svg.append(el("path", { d, fill: "none", stroke: s.color, "stroke-width": n > 40 ? 1.8 : 2.5, "stroke-linejoin": "round", ...(s.dash ? { "stroke-dasharray": s.dash } : {}) }));
     let li = s.vals.length - 1; while (li >= 0 && s.vals[li] === null) li--;
     if (li >= 0) {
       svg.append(el("circle", { cx: x(li), cy: y(s.vals[li]), r: 3.5, fill: s.color }));
@@ -271,7 +320,7 @@ function lineChart(host, o) {
     const i = idxAt(ev); guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("visibility", "visible");
     const vs = o.series.filter(s => !hidden.has(s.id));
     vs.forEach((s, k) => { const v = s.vals[i]; if (v === null) dots[k].setAttribute("visibility", "hidden"); else { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); dots[k].setAttribute("visibility", "visible"); } });
-    showTip(`<b>${t.tip_week(weeks[i])}</b><br>` + vs.map(s => `<i style="background:${s.color}"></i>${s.label}: <b>${s.vals[i] === null ? "–" : o.tipfmt(s.vals[i])}</b>`).join("<br>") + (o.extra ? "<br>" + o.extra(i) : "") + (o.cov && lowCov(i) ? `<br><span style="color:#ffb4a9">${t.tip_cov(covN(i), nStates)}</span>` : ""), ev);
+    showTip(`<b>${t.tip_week(wk[i])}</b><br>` + vs.map(s => `<i style="background:${s.color}"></i>${s.label}: <b>${s.vals[i] === null ? "–" : o.tipfmt(s.vals[i])}</b>`).join("<br>") + (o.extra ? "<br>" + o.extra(i) : "") + (o.cov && lowCov(i) ? `<br><span style="color:#ffb4a9">${t.tip_cov(covN(i), nStates)}</span>` : ""), ev);
   });
   cap.addEventListener("pointerleave", () => { guide.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(); });
   if (o.onClick) cap.addEventListener("click", ev => o.onClick(idxAt(ev)));
@@ -294,6 +343,34 @@ function renderPrices() {
     extra: i => { const o = uf === "ALL" ? null : price.get(`${uf}|GASOLINA|${i}`); return o ? `<span style="opacity:.7">${t.tip_gas} ${t.tip_obs}: ${o.n}</span>` : ""; } });
   $("legend").innerHTML = series.map(s => `<button class="chip" data-p="${s.id}" aria-pressed="${!hidden.has(s.id)}"><i style="background:${s.color}"></i>${s.label}</button>`).join("");
   $("legend").querySelectorAll(".chip").forEach(b => b.onclick = () => { const p = b.dataset.p; hidden.has(p) ? hidden.delete(p) : hidden.add(p); renderPrices(); });
+}
+function renderForecast() {
+  $("fcCard").style.display = F ? "" : "none"; if (!F) return;
+  const wk = F.test.map(r => r.semana).concat(F.next.semana), pad = [null];
+  const S = [
+    { id: "actual", label: t.fc_actual, color: "#1b1f24", vals: F.test.map(r => r.actual).concat(pad) },
+    { id: "naive", label: t.fc_models.naive, color: "#9aa5b1", dash: "5 4", vals: F.test.map(r => r.naive).concat(pad) },
+    { id: "gbr", label: t.fc_models.gbr, color: "#c2620a", vals: F.test.map(r => r.gbr).concat(pad) },
+    { id: "ridge", label: t.fc_models.ridge, color: "#1f6feb", vals: F.test.map(r => r.ridge).concat([F.next.value]) }
+  ];
+  lineChart($("fcLine"), { series: S, weeks: wk, wide: true, h: 280, yfmt: v => num(v), tipfmt: v => "R$ " + num(v, 3), aria: t.h_fc });
+  $("fcLegend").innerHTML = S.map(s => `<button class="chip" data-p="${s.id}" aria-pressed="${!hidden.has(s.id)}"><i style="background:${s.color}"></i>${s.label}</button>`).join("");
+  $("fcLegend").querySelectorAll(".chip").forEach(b => b.onclick = () => { const p = b.dataset.p; hidden.has(p) ? hidden.delete(p) : hidden.add(p); renderForecast(); });
+  const keys = ["naive", "ma4", "ridge", "gbr"], best = keys.filter(k => k !== "naive").reduce((a, b) => F.metrics[a].mae <= F.metrics[b].mae ? a : b);
+  $("fcTable").innerHTML = `<table><thead><tr><th>${t.th_model}</th><th class="num">${t.th_mae}</th><th class="num">${t.th_vs}</th></tr></thead><tbody>` +
+    keys.map(k => { const m = F.metrics[k], v = k === "naive" ? t.fc_base : (m.vs_naive > 0 ? "+" : "") + num(m.vs_naive, 1).replace("-", "\u2212") + "%";
+      return `<tr${k === best && m.vs_naive < 0 ? ' style="font-weight:650"' : ""}><td>${t.fc_models[k]}</td><td class="num">${num(m.mae, 4)}</td><td class="num">${v}</td></tr>`; }).join("") + `</tbody></table>`;
+  const bm = F.metrics[best];
+  $("fcVerdict").textContent = bm.vs_naive >= 0 ? t.fc_lose : (bm.vs_naive > -10 ? t.fc_small : t.fc_win)(t.fc_models[best], num(-bm.vs_naive, 0));
+  $("fcNext").textContent = t.fc_next(F.next.semana, num(F.next.value, 2), F.next.from, num(F.next.last_price, 2));
+  const tr = F.track, rd = tr && tr.scored && tr.scored.ridge, nv = tr && tr.scored && tr.scored.naive;
+  $("fcTrack").textContent = !tr ? "" : (rd && nv ? t.fc_live(rd.n, num(rd.mae, 3), num(nv.mae, 3)) : t.fc_wait(tr.since || "-"));
+}
+function renderAnomalies() {
+  $("anCard").style.display = A ? "" : "none"; if (!A) return;
+  const rows = A.slice(0, 10), sg = v => (v > 0 ? "+" : "\u2212") + num(Math.abs(+v), 2);
+  $("anTable").innerHTML = rows.length ? `<table><thead><tr><th>${t.th_week}</th><th>${t.th_state}</th><th>${t.th_prod}</th><th class="num">${t.th_chg}</th><th class="num">${t.th_z}</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.semana}</td><td>${r.estado_sigla}</td><td>${t.prod[r.produto] || r.produto}</td><td class="num">${sg(r.delta)}</td><td class="num">${sg(r.robust_z)}</td></tr>`).join("") + `</tbody></table>` : `<p class="note">${t.an_none}</p>`;
 }
 function ratioSeries() {
   const avg = weeks.map((_, i) => lowCov(i) ? null : mean(states.map(s => ratio.get(`${s}|${i}`)).filter(v => v !== undefined)));
@@ -341,10 +418,13 @@ function renderAll() {
   t = I18N[lang]; document.documentElement.lang = lang; document.title = t.title + " | fuel-price-pipeline";
   document.querySelectorAll("[data-i18n]").forEach(n => { const v = t[n.dataset.i18n]; if (typeof v === "string") n.textContent = v; });
   document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+  const loc = lang === "pt" ? "pt-BR" : "en-US", fmtD = s => new Date(s.slice(0, 10) + "T12:00:00").toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" });
+  const fmtT = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString(loc, { dateStyle: "medium", timeStyle: "short" }); };
+  $("fresh").textContent = H && H.date_max ? t.fresh(fmtD(H.date_max), H.last_run ? fmtT(H.last_run) : "") : "";
   $("sub").textContent = weeks.length ? t.weeks(weeks[0], weeks[weeks.length - 1], nStates) : t.empty;
   const keep = uf; $("stateSel").innerHTML = `<option value="ALL">${t.all}</option>` + states.map(s => `<option>${s}</option>`).join(""); $("stateSel").value = keep;
   if (!weeks.length) return;
-  renderHealth(); renderPrices(); renderRatio(); renderWeek();
+  renderHealth(); renderPrices(); renderForecast(); renderAnomalies(); renderRatio(); renderWeek();
 }
 document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click", () => { lang = b.dataset.lang; try { localStorage.setItem("lang", lang); } catch (e) {} renderAll(); }));
 $("stateSel").addEventListener("change", e => { uf = e.target.value; renderPrices(); });

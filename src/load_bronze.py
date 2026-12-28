@@ -1,17 +1,18 @@
-import os
 import hashlib
+import os
 import sys
 
 import pandas as pd
-import psycopg
+
+from db import connect
+
 
 def file_sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024* 1024), b""):
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
-    return h.hexdigest()        
-
+    return h.hexdigest()
 
 
 def read_csv(path):
@@ -53,6 +54,7 @@ def log_ingestion(conn, path, sha, n_rows):
             (os.path.basename(path), sha, n_rows),
         )
 
+
 def build_silver(conn, sha):
     with conn.cursor() as cur:
         cur.execute("DELETE FROM silver.rejected_rows WHERE file_sha256 = %s", (sha,))
@@ -84,17 +86,20 @@ def build_silver(conn, sha):
             (sha,),
         )
 
+
 def main(path):
+    """Load one CSV. Returns "loaded" or "skipped" (same file content already loaded)."""
     sha = file_sha256(path)
-    with psycopg.connect("host=localhost port=5432 dbname=fuel user=fuel password=fuel") as conn:
+    with connect() as conn:
         if already_loaded(conn, sha):
             print(f"Skipping {path}: already loaded")
-            return
+            return "skipped"
         df = clean_columns(read_csv(path))
         df["file_sha256"] = sha
         load_to_bronze(df, conn)
         build_silver(conn, sha)
         log_ingestion(conn, path, sha, len(df))
+        return "loaded"
 
 
 if __name__ == "__main__":

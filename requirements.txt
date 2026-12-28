@@ -4,3 +4,7 @@ psycopg==3.3.10
 psycopg-binary==3.3.10
 python-dateutil==4.0.0
 tzdata==2026.6
+joblib==1.6.0
+scikit-learn==1.10.0
+scipy==1.18.1
+threadpoolctl==3.8.0

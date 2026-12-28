@@ -3,7 +3,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: fuel
-      POSTGRES_PASSWORD: fuel
+      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD in .env}
       POSTGRES_DB: fuel
     ports:
       - "5432:5432"
