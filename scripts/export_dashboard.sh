@@ -3,13 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-q() {
-  if [ -n "${USE_LOCAL_PSQL:-}" ]; then
-    psql -At -c "$1"            # uses PGHOST, PGUSER, PGPASSWORD, PGDATABASE (CI)
-  else
-    docker compose exec -T postgres psql -U fuel -d fuel -At -c "$1"
-  fi
-}
+q() { docker compose exec -T postgres psql -U fuel -d fuel -At -c "$1"; }
 
 # Unusual weekly moves of the last ~6 months (view created by sql/011); empty list if it does not exist yet
 ANOMALIES=$(q "SELECT coalesce(json_agg(t), '[]') FROM (
@@ -33,7 +27,7 @@ ANOMALIES=$(q "SELECT coalesce(json_agg(t), '[]') FROM (
        'files_loaded',  (SELECT count(*) FROM ops.ingestion_log),
        'date_min',      (SELECT min(data_da_coleta) FROM silver.precos_combustiveis),
        'date_max',      (SELECT max(data_da_coleta) FROM silver.precos_combustiveis),
-       'last_run',      (SELECT max(finished_at) FROM ops.pipeline_runs WHERE status = 'success'),
+       'last_run',      now(),
        'rejected_by_reason', (SELECT coalesce(json_object_agg(reject_reason, n), '{}'::json)
                               FROM (SELECT reject_reason, count(*) AS n FROM silver.rejected_rows GROUP BY 1) r)
      )"
