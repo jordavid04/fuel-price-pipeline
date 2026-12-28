@@ -61,6 +61,7 @@
   .nchg { font-size:15px; font-weight:600; }
   .nchg.up { color:#cf222e; } .nchg.down { color:#1a7f37; } .nchg.flat { color:var(--ink); }
   .linkbtn { background:none; border:0; padding:0; color:#1f6feb; cursor:pointer; text-decoration:underline; font:inherit; }
+  .sub3 { font-size:14px; margin:18px 0 2px; }
   .hint { font-size:12px; color:var(--muted); margin-top:6px; }
 </style>
 </head>
@@ -142,11 +143,17 @@
   <section class="card" id="fcCard">
     <h2 data-i18n="h_fc"></h2>
     <p class="note" data-i18n="n_fc"></p>
-    <div id="fcLine"></div>
-    <div class="chips" id="fcLegend"></div>
-    <p class="hint" data-i18n="hint_hover"></p>
-    <div id="fcTable" style="margin-top:14px"></div>
-    <p class="note" id="fcVerdict" style="margin-top:12px"></p>
+    <div id="fcBars"></div>
+    <p class="note" id="fcVerdict" style="margin-top:6px"></p>
+    <h3 class="sub3" data-i18n="fc_err_t"></h3>
+    <p class="note" data-i18n="fc_err_n"></p>
+    <div id="fcErr"></div>
+    <div class="chips" id="fcErrLegend"></div>
+    <details style="margin-top:14px"><summary data-i18n="fc_lines"></summary>
+      <div id="fcLine" style="margin-top:8px"></div>
+      <div class="chips" id="fcLegend"></div>
+      <p class="hint" data-i18n="hint_hover"></p>
+    </details>
     <p class="note" id="fcNext"></p>
     <p class="note" id="fcTrack"></p>
     <p class="note" data-i18n="fc_caveat"></p>
@@ -193,8 +200,11 @@ const I18N = {
     h_top: "Most expensive gasoline by state", n_top: w => `Week of ${w}. Check the number of observations: few stations means a shakier average.`,
     th_state: "State", th_price: "Avg price (R$/l)", th_obs: "Observations",
     tip_week: w => `Week of ${w}`, tip_cov: (n, N) => `Only ${n} of ${N} states reported: left out of the average`, cov_note: n => ` Only ${n} states reported this week, so treat it with care.`, tip_ratio: "ratio", tip_states: "states below", tip_eth: "ethanol", tip_gas: "gasoline", tip_obs: "obs.",
+    n_fc: "How far off is the forecast, on average? Each bar is the mean error of a model over the last year, predicting one week ahead. The bar to beat is the grey one: the simple rule \"next week = this week\".",
+    fc_err_t: "Where the errors happen", fc_err_n: "Error of each week's forecast, in R$ per litre. The spikes are the weeks when the price jumped: no model sees those coming.", fc_lines: "Show the price lines (actual vs forecasts)",
+    fc_bars_title: "Average error of each model, last 52 weeks (lower is better)", fc_vs_base: "vs baseline",
     h_fc: "Can a model predict next week's gasoline price?",
-    n_fc: "National average gasoline price, one week ahead, over the last year. Every week the models are re-fitted using only past data (walk-forward), then predict the following week. The bar to beat is the simple rule: next week = this week.",
+    n_fc_old: "National average gasoline price, one week ahead, over the last year. Every week the models are re-fitted using only past data (walk-forward), then predict the following week. The bar to beat is the simple rule: next week = this week.",
     fc_models: { naive: "Same as last week (baseline)", ma4: "Average of last 4 weeks", ridge: "Ridge regression", gbr: "Gradient boosting" },
     fc_actual: "actual", th_model: "Model", th_mae: "Mean error (R$/l)", th_vs: "vs baseline", fc_base: "baseline",
     fc_win: (name, pct) => `Best model: ${name}, with ${pct}% less error than the baseline.`,
@@ -242,8 +252,11 @@ const I18N = {
     h_top: "Gasolina mais cara por estado", n_top: w => `Semana de ${w}. Olhe o número de observações: poucos postos deixam a média menos confiável.`,
     th_state: "Estado", th_price: "Preço médio (R$/l)", th_obs: "Observações",
     tip_week: w => `Semana de ${w}`, tip_cov: (n, N) => `Só ${n} de ${N} estados reportaram: fora da média`, cov_note: n => ` Só ${n} estados reportaram nesta semana, então use com cuidado.`, tip_ratio: "relação", tip_states: "estados abaixo", tip_eth: "etanol", tip_gas: "gasolina", tip_obs: "obs.",
+    n_fc: "Em média, quanto a previsão erra? Cada barra é o erro médio de um modelo no último ano, prevendo uma semana à frente. A barra a superar é a cinza: a regra simples \"próxima semana = esta semana\".",
+    fc_err_t: "Onde estão os erros", fc_err_n: "Erro da previsão de cada semana, em R$ por litro. Os picos são as semanas em que o preço deu um salto: nenhum modelo antecipa isso.", fc_lines: "Mostrar as linhas de preço (real vs previsões)",
+    fc_bars_title: "Erro médio de cada modelo, últimas 52 semanas (menor é melhor)", fc_vs_base: "vs baseline",
     h_fc: "Um modelo consegue prever o preço da gasolina da próxima semana?",
-    n_fc: "Preço médio nacional da gasolina, uma semana à frente, no último ano. A cada semana os modelos são treinados de novo só com dados do passado (walk-forward) e prevêem a semana seguinte. A régua é a regra simples: próxima semana = esta semana.",
+    n_fc_old: "Preço médio nacional da gasolina, uma semana à frente, no último ano. A cada semana os modelos são treinados de novo só com dados do passado (walk-forward) e prevêem a semana seguinte. A régua é a regra simples: próxima semana = esta semana.",
     fc_models: { naive: "Igual à semana passada (baseline)", ma4: "Média das últimas 4 semanas", ridge: "Regressão Ridge", gbr: "Gradient boosting" },
     fc_actual: "real", th_model: "Modelo", th_mae: "Erro médio (R$/l)", th_vs: "vs baseline", fc_base: "baseline",
     fc_win: (name, pct) => `Melhor modelo: ${name}, com ${pct}% menos erro que o baseline.`,
@@ -421,6 +434,23 @@ function setTab(name) {
   try { history.replaceState(null, "", name === "ops" ? "#pipeline" : location.pathname + location.search); } catch (e) {}
   window.scrollTo(0, 0);
 }
+function renderModelBars(keys) {
+  const host = $("fcBars"); host.replaceChildren();
+  const rows = keys.map(k => ({ k, m: F.metrics[k] })).sort((a, b) => a.m.mae - b.m.mae);
+  const w = 900, lab = 250, right = 300, rowH = 36, top = 26, hgt = top + rows.length * rowH + 4, mx = Math.max(...rows.map(r => r.m.mae));
+  const svg = el("svg", { viewBox: `0 0 ${w} ${hgt}`, role: "img", "aria-label": t.fc_bars_title });
+  svg.append(el("text", { x: 0, y: 14, "font-size": 13, fill: "#5d6670" }, t.fc_bars_title));
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, base = r.k === "naive", good = r.m.vs_naive < 0, bw = Math.max(2, r.m.mae / mx * (w - lab - right));
+    const color = base ? "#9aa5b1" : good ? "#2da44e" : "#cf222e";
+    svg.append(el("text", { x: lab - 12, y: y + 20, "text-anchor": "end", "font-size": 14, fill: "#1b1f24", "font-weight": base ? 600 : 400 }, t.fc_models[r.k]));
+    svg.append(el("rect", { x: lab, y: y + 6, width: bw, height: 22, rx: 3, fill: color, "fill-opacity": base ? 1 : .85 }));
+    const pct = base ? t.fc_base : (r.m.vs_naive > 0 ? "+" : "\u2212") + num(Math.abs(r.m.vs_naive), 0) + "% " + t.fc_vs_base;
+    svg.append(el("text", { x: lab + bw + 10, y: y + 22, "font-size": 14, fill: "#1b1f24" }, "R$ " + num(r.m.mae, 4)));
+    svg.append(el("text", { x: lab + bw + 10 + 84, y: y + 22, "font-size": 13, fill: color === "#9aa5b1" ? "#5d6670" : color, "font-weight": 600 }, pct));
+  });
+  host.append(svg);
+}
 function renderForecast() {
   $("fcCard").style.display = F ? "" : "none"; if (!F) return;
   const wk = F.test.map(r => r.semana).concat(F.next.semana), pad = [null];
@@ -434,9 +464,15 @@ function renderForecast() {
   $("fcLegend").innerHTML = S.map(s => `<button class="chip" data-p="${s.id}" aria-pressed="${!hidden.has(s.id)}"><i style="background:${s.color}"></i>${s.label}</button>`).join("");
   $("fcLegend").querySelectorAll(".chip").forEach(b => b.onclick = () => { const p = b.dataset.p; hidden.has(p) ? hidden.delete(p) : hidden.add(p); renderForecast(); });
   const keys = ["naive", "ma4", "ridge", "gbr"], best = keys.filter(k => k !== "naive").reduce((a, b) => F.metrics[a].mae <= F.metrics[b].mae ? a : b);
-  $("fcTable").innerHTML = `<table><thead><tr><th>${t.th_model}</th><th class="num">${t.th_mae}</th><th class="num">${t.th_vs}</th></tr></thead><tbody>` +
-    keys.map(k => { const m = F.metrics[k], v = k === "naive" ? t.fc_base : (m.vs_naive > 0 ? "+" : "") + num(m.vs_naive, 1).replace("-", "\u2212") + "%";
-      return `<tr${k === best && m.vs_naive < 0 ? ' style="font-weight:650"' : ""}><td>${t.fc_models[k]}</td><td class="num">${num(m.mae, 4)}</td><td class="num">${v}</td></tr>`; }).join("") + `</tbody></table>`;
+  renderModelBars(keys);
+  const err = k => F.test.map(r => Math.abs(r[k] - r.actual));
+  lineChart($("fcErr"), { series: [
+      { id: "e_naive", label: t.fc_models.naive, color: "#9aa5b1", vals: err("naive") },
+      { id: "e_ridge", label: t.fc_models.ridge, color: "#1f6feb", vals: err("ridge") }],
+    weeks: F.test.map(r => r.semana), wide: true, h: 220, yMin: 0, yfmt: v => num(v, 2), tipfmt: v => "R$ " + num(v, 3), aria: t.fc_err_t });
+  $("fcErrLegend").innerHTML = [["e_naive", t.fc_models.naive, "#9aa5b1"], ["e_ridge", t.fc_models.ridge, "#1f6feb"]]
+    .map(([id, l, c]) => `<button class="chip" data-p="${id}" aria-pressed="${!hidden.has(id)}"><i style="background:${c}"></i>${l}</button>`).join("");
+  $("fcErrLegend").querySelectorAll(".chip").forEach(b => b.onclick = () => { const p = b.dataset.p; hidden.has(p) ? hidden.delete(p) : hidden.add(p); renderForecast(); });
   const bm = F.metrics[best];
   $("fcVerdict").textContent = bm.vs_naive >= 0 ? t.fc_lose : (bm.vs_naive > -10 ? t.fc_small : t.fc_win)(t.fc_models[best], num(-bm.vs_naive, 0));
   $("fcNext").textContent = t.fc_next(F.next.semana, num(F.next.value, 2), F.next.from, num(F.next.last_price, 2));
