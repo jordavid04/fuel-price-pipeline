@@ -67,5 +67,6 @@ jobs:
             echo "Nothing new to publish."
           else
             git commit -m "chore: weekly data update"
+            git pull --rebase origin main
             git push
           fi
